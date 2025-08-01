@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gráfico de Pizza Interativo</title>
+  <link rel="stylesheet" href="src/css/reset.css" />
+  <style>
+    body {
+      background-color: #121212;
+      color: #ffffff;
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      min-height: 100vh;
+    }
+
+    #arrow {
+      position: absolute;
+      right: -25px;
+      top: 50%;
+      transform: translateY(-50%) translateX(50%) rotate(135deg);
+      border: solid white;
+      border-width: 0 3px 3px 0;
+      display: inline-block;
+      padding: 10px;
+    }
+
+    #circle {
+      width: min(80vw, 300px);
+      height: min(80vw, 300px);
+      margin: 20px auto;
+      cursor: grab;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      transition: transform 0.1s linear;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 300px;
+      margin: 0 auto;
+    }
+
+    input,
+    button {
+      padding: 10px;
+      border: none;
+      border-radius: 5px;
+      font-size: 1rem;
+    }
+
+    input {
+      background: #222;
+      color: white;
+    }
+
+    button {
+      background: #1e88e5;
+      color: white;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    button:hover {
+      background: #1565c0;
+    }
+
+    #sliceList div {
+      margin-top: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1e1e1e;
+      padding: 5px 10px;
+      border-radius: 5px;
+      overflow-y: scroll;
+    }
+
+    #sliceList button {
+      background: #e53935;
+    }
+
+    #startRotation {
+      margin-top: 15px;
+      background: #43a047;
+    }
+
+    #startRotation:hover {
+      background: #2e7d32;
+    }
+
+    /* 📌 ESTILO DA LISTA DE RESULTADOS */
+    /* 📌 LISTA DE RESULTADOS MAIS RESPONSIVA */
+#resultContainer {
+  margin-top: 20px;
+  width: 90%;
+  max-width: 400px;
+  background: #1e1e1e;
+  border: 2px solid #333;
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
+}
+
+#resultContainer h2 {
+  margin: 0 0 10px 0;
+  font-size: clamp(1rem, 2.5vw, 1.3rem);
+  text-align: center;
+}
+
+#resultList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+#resultList li {
+  padding: 0.6em;
+  border-bottom: 1px solid #333;
+  text-align: center;
+  font-size: clamp(0.9rem, 2vw, 1.1rem);
+  word-wrap: break-word;
+}
+
+#resultList li:hover {
+  background: #2a2a2a;
+}
+
+#clearResults {
+  margin-top: 10px;
+  width: 100%;
+  padding: 0.7em;
+  font-size: clamp(0.9rem, 2vw, 1.1rem);
+  background: #e53935;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+#clearResults:hover {
+  background: #c62828;
+}
+
+/* 📱 Em telas muito pequenas */
+@media (max-width: 480px) {
+  #resultContainer {
+    padding: 8px;
+  }
+
+  #resultList li {
+    font-size: 0.95rem;
+    padding: 0.5em;
+  }
+
+  #clearResults {
+    padding: 0.6em;
+    font-size: 1rem;
+  }
+}
+
+  </style>
+</head>
+
+<body>
+  <div id="circle" style="position: relative;">
+    <svg id="pieChart" viewBox="0 0 300 300"></svg>
+    <div id="arrow"></div>
+  </div>
+
+  <button id="startRotation">Iniciar rotação</button>
+
+  <div id="resultContainer">
+    <h2>Itens sorteados:</h2>
+    <ul id="resultList"></ul>
+    <button id="clearResults">Limpar lista</button>
+  </div>
+
+  <div style="text-align: center; margin-top: 20px;">
+    <form id="sliceForm">
+      <input type="text" id="sliceName" placeholder="Nome da fatia" required />
+      <input type="number" id="sliceValue" placeholder="Valor" min="1" required />
+      <button type="submit">Adicionar fatia</button>
+    </form>
+    <div id="sliceList" style="margin-top: 10px;"></div>
+  </div>
+
+  <script>
+    const circle = document.getElementById("circle");
+    const svg = document.getElementById("pieChart");
+    const sliceForm = document.getElementById("sliceForm");
+    const sliceList = document.getElementById("sliceList");
+    const startRotationBtn = document.getElementById("startRotation");
+    const resultList = document.getElementById("resultList");
+    const clearResultsBtn = document.getElementById("clearResults");
+
+    let slices = [
+      { name: "Fatia 1", value: 30, color: "#FF6384" },
+      { name: "Fatia 2", value: 50, color: "#36A2EB" },
+      { name: "Fatia 3", value: 20, color: "#FFCE56" }
+    ];
+
+    function randomColor() {
+      return `hsl(${Math.floor(Math.random() * 360)}, 70%, 60%)`;
+    }
+
+    function drawPieChart() {
+      svg.innerHTML = "";
+      const total = slices.reduce((acc, s) => acc + s.value, 0);
+      let startAngle = 0;
+      const gap = 0.02;
+
+      slices.forEach((slice) => {
+        const sliceAngle = (slice.value / total) * Math.PI * 2 - gap;
+        if (sliceAngle <= 0) return;
+
+        const radius = 150;
+        const x1 = 150 + radius * Math.cos(startAngle + gap / 2);
+        const y1 = 150 + radius * Math.sin(startAngle + gap / 2);
+        const x2 = 150 + radius * Math.cos(startAngle + sliceAngle + gap / 2);
+        const y2 = 150 + radius * Math.sin(startAngle + sliceAngle + gap / 2);
+
+        const largeArc = sliceAngle > Math.PI ? 1 : 0;
+        const pathData = `M150,150 L${x1},${y1} A${radius},${radius} 0 ${largeArc} 1 ${x2},${y2} Z`;
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", pathData);
+        path.setAttribute("fill", slice.color);
+        svg.appendChild(path);
+
+        const midAngle = startAngle + sliceAngle / 2;
+        const angleDeg = (midAngle * 180) / Math.PI;
+
+        const textRadius = 90;
+        const textX = 150 + textRadius * Math.cos(midAngle);
+        const textY = 150 + textRadius * Math.sin(midAngle);
+
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", textX);
+        text.setAttribute("y", textY);
+        text.setAttribute("fill", "white");
+        text.setAttribute("font-size", "14");
+        text.setAttribute("font-weight", "bold");
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("alignment-baseline", "middle");
+        text.setAttribute("transform", `rotate(${angleDeg} ${textX} ${textY})`);
+
+        let displayName = slice.name.length > 15 ? slice.name.substring(0, 10) + "…" : slice.name;
+        text.textContent = displayName;
+        svg.appendChild(text);
+
+        startAngle += sliceAngle + gap;
+      });
+
+      updateSliceList();
+    }
+
+    function updateSliceList() {
+      sliceList.innerHTML = "";
+      slices.forEach((slice, index) => {
+        const div = document.createElement("div");
+        div.textContent = `${slice.name} (${slice.value}) `;
+        const btn = document.createElement("button");
+        btn.textContent = "Remover";
+        btn.onclick = () => {
+          slices.splice(index, 1);
+          drawPieChart();
+        };
+        div.appendChild(btn);
+        sliceList.appendChild(div);
+      });
+    }
+
+    sliceForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("sliceName").value;
+      const value = parseFloat(document.getElementById("sliceValue").value);
+      slices.push({ name, value, color: randomColor() });
+      drawPieChart();
+      sliceForm.reset();
+    });
+
+    drawPieChart();
+
+    let isDragging = false;
+    let lastAngle = 0;
+    let currentRotation = 0;
+    let velocity = 0;
+    let lastTime = 0;
+
+    function getAngle(x, y, rect) {
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      return Math.atan2(y - cy, x - cx);
+    }
+
+    circle.addEventListener("mousedown", (e) => {
+      isDragging = true;
+      lastTime = performance.now();
+      const rect = circle.getBoundingClientRect();
+      lastAngle = getAngle(e.clientX, e.clientY, rect);
+      velocity = 0;
+      circle.style.cursor = "grabbing";
+    });
+
+    document.addEventListener("mousemove", (e) => {
+      if (!isDragging) return;
+      const rect = circle.getBoundingClientRect();
+      const angle = getAngle(e.clientX, e.clientY, rect);
+      const deltaAngle = angle - lastAngle;
+      const normalizedDelta = ((deltaAngle + Math.PI) % (2 * Math.PI)) - Math.PI;
+      const now = performance.now();
+      const deltaTime = now - lastTime;
+
+      currentRotation += normalizedDelta * (180 / Math.PI);
+      svg.style.transform = `rotate(${currentRotation}deg)`;
+
+      velocity = (normalizedDelta * (180 / Math.PI)) / (deltaTime / 1000);
+
+      lastAngle = angle;
+      lastTime = now;
+    });
+
+    document.addEventListener("mouseup", () => {
+      if (!isDragging) return;
+      isDragging = false;
+      circle.style.cursor = "grab";
+      applyMomentum();
+    });
+
+    function applyMomentum() {
+      const friction = 0.985;
+      function momentumStep() {
+        if (Math.abs(velocity) > 0.1) {
+          currentRotation += velocity * 0.016;
+          svg.style.transform = `rotate(${currentRotation}deg)`;
+          velocity *= friction;
+          requestAnimationFrame(momentumStep);
+        } else {
+          detectSlice();
+        }
+      }
+      requestAnimationFrame(momentumStep);
+    }
+
+    startRotationBtn.addEventListener("click", () => {
+      velocity = 2000;
+      applyMomentum();
+    });
+
+    function detectSlice() {
+      const total = slices.reduce((acc, s) => acc + s.value, 0);
+      let startAngle = 0;
+
+      let pointerAngle = (360 - (currentRotation % 360) + 360) % 360;
+
+      for (let slice of slices) {
+        const sliceAngle = (slice.value / total) * 360;
+        if (pointerAngle >= startAngle && pointerAngle < startAngle + sliceAngle) {
+          const li = document.createElement("li");
+          li.textContent = slice.name;
+          resultList.appendChild(li);
+          break;
+        }
+        startAngle += sliceAngle;
+      }
+    }
+
+    clearResultsBtn.addEventListener("click", () => {
+      resultList.innerHTML = "";
+    });
+  </script>
+</body>
+
+</html>
